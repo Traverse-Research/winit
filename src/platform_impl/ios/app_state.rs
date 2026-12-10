@@ -25,6 +25,7 @@ use objc2::{msg_send, sel};
 use once_cell::sync::Lazy;
 
 use super::event_loop::{EventHandler, Never};
+use super::scene;
 use super::uikit::UIView;
 use super::view::WinitUIWindow;
 use crate::{
@@ -616,9 +617,7 @@ pub fn did_finish_launching(mtm: MainThreadMarker) {
         // [ApplicationLifecycle] Windows were created before application initialzation
         // completed. This may result in incorrect visual appearance.
         // ```
-        let screen = window.screen();
-        let _: () = unsafe { msg_send![&window, setScreen: ptr::null::<AnyObject>()] };
-        window.setScreen(&screen);
+        reattach_to_screen(&window);
 
         let controller = window.rootViewController();
         window.setRootViewController(None);
@@ -639,6 +638,16 @@ pub fn did_finish_launching(mtm: MainThreadMarker) {
     // we can just set those windows up normally, as they were created after didFinishLaunching
     for window in windows {
         window.makeKeyAndVisible();
+    }
+}
+
+// Windows created before launching completed have no scene, and with the scene lifecycle are only
+// shown once attached to one. Without scenes, resetting the screen fixes up their appearance.
+fn reattach_to_screen(window: &WinitUIWindow) {
+    if !scene::attach(window, false) {
+        let screen = window.screen();
+        let _: () = unsafe { msg_send![window, setScreen: ptr::null::<AnyObject>()] };
+        window.setScreen(&screen);
     }
 }
 
@@ -664,9 +673,7 @@ pub fn install_handler(mtm: MainThreadMarker, event_handler: Box<dyn EventHandle
     for window in &windows {
         // Same "screen dance" as `did_finish_launching`, to fix up windows that were created
         // before the handler (and possibly before the first frame) existed.
-        let screen = window.screen();
-        let _: () = unsafe { msg_send![window, setScreen: ptr::null::<AnyObject>()] };
-        window.setScreen(&screen);
+        reattach_to_screen(window);
 
         let controller = window.rootViewController();
         window.setRootViewController(None);
