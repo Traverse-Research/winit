@@ -62,6 +62,7 @@ mod app_state;
 mod event_loop;
 mod ffi;
 mod monitor;
+mod scene;
 mod uikit;
 mod view;
 mod window;
