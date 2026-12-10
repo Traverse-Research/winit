@@ -2,13 +2,17 @@
 use std::cell::Cell;
 use std::ptr::NonNull;
 
-use icrate::Foundation::{CGFloat, CGRect, MainThreadMarker, NSObject, NSObjectProtocol, NSSet};
+use icrate::Foundation::{
+    CGFloat, CGRect, MainThreadMarker, NSArray, NSObject, NSObjectProtocol, NSSet,
+};
 use objc2::declare::{Ivar, IvarDrop};
 use objc2::rc::Id;
 use objc2::runtime::AnyClass;
-use objc2::{declare_class, extern_methods, msg_send, msg_send_id, mutability, ClassType};
+use objc2::{declare_class, extern_methods, msg_send, msg_send_id, mutability, sel, ClassType};
 
 use super::app_state::{self, EventWrapper};
+use super::event_loop;
+use super::scene;
 use super::uikit::{
     UIApplication, UIDevice, UIEvent, UIForceTouchCapability, UIInterfaceOrientationMask,
     UIResponder, UIStatusBarStyle, UITouch, UITouchPhase, UITouchType, UITraitCollection, UIView,
@@ -41,7 +45,10 @@ declare_class!(
         #[method(drawRect:)]
         fn draw_rect(&self, rect: CGRect) {
             let mtm = MainThreadMarker::new().unwrap();
-            let window = self.window().unwrap();
+            let Some(window) = self.window() else {
+                let _: () = unsafe { msg_send![super(self), drawRect: rect] };
+                return;
+            };
             app_state::handle_nonuser_event(
                 mtm,
                 EventWrapper::StaticEvent(Event::WindowEvent {
@@ -57,7 +64,10 @@ declare_class!(
             let mtm = MainThreadMarker::new().unwrap();
             let _: () = unsafe { msg_send![super(self), layoutSubviews] };
 
-            let window = self.window().unwrap();
+            // UIKit can still lay out the view after it left its window while the app shuts down
+            let Some(window) = self.window() else {
+                return;
+            };
             let window_bounds = window.bounds();
             let screen = window.screen();
             let screen_space = screen.coordinateSpace();
@@ -485,6 +495,9 @@ impl WinitUIWindow {
     ) -> Id<Self> {
         let this: Id<Self> = unsafe { msg_send_id![Self::alloc(), initWithFrame: frame] };
 
+        // Without an explicit size the window fills the scene, which can differ from the screen.
+        scene::attach(&this, window_attributes.inner_size.is_none());
+
         this.setRootViewController(Some(view_controller));
 
         match window_attributes.fullscreen.0.clone().map(Into::into) {
@@ -522,8 +535,82 @@ declare_class!(
     unsafe impl WinitApplicationDelegate {
         #[method(application:didFinishLaunchingWithOptions:)]
         fn did_finish_launching(&self, _application: &UIApplication, _: *mut NSObject) -> bool {
-            app_state::did_finish_launching(MainThreadMarker::new().unwrap());
+            let mtm = MainThreadMarker::new().unwrap();
+            if scene::uses_scenes() {
+                // Windows can only be shown once a scene connects, so launching finishes in
+                // `winitSceneWillConnect:`.
+                scene::observe_notifications(self);
+                if event_loop::has_pump_entry() {
+                    app_state::did_finish_launching_pump(mtm);
+                }
+            } else if event_loop::has_pump_entry() {
+                // `pump_events`/`run_on_demand` mode: there is no event handler yet (the user
+                // installs one from the entry point). Launch handler-less and schedule the entry
+                // to run as a fresh run-loop callback, mirroring SDL's `postFinishLaunch`.
+                app_state::did_finish_launching_pump(mtm);
+                self.schedule_pump_entry();
+            } else {
+                app_state::did_finish_launching(mtm);
+            }
             true
+        }
+
+        #[method(winitRunPumpEntry:)]
+        fn winit_run_pump_entry(&self, _sender: *mut NSObject) {
+            event_loop::run_pump_entry();
+        }
+
+        #[method(winitSceneWillConnect:)]
+        fn scene_will_connect(&self, notification: &NSObject) {
+            let Some(window_scene) = scene::window_scene(notification) else {
+                return;
+            };
+            scene::set_current(Some(window_scene));
+            if !scene::take_launch() {
+                return;
+            }
+            if event_loop::has_pump_entry() {
+                self.schedule_pump_entry();
+            } else {
+                app_state::did_finish_launching(MainThreadMarker::new().unwrap());
+            }
+        }
+
+        #[method(winitSceneDidDisconnect:)]
+        fn scene_did_disconnect(&self, notification: &NSObject) {
+            if scene::window_scene(notification).is_some() {
+                scene::set_current(None);
+            }
+        }
+
+        #[method(winitSceneDidActivate:)]
+        fn scene_did_activate(&self, notification: &NSObject) {
+            if scene::window_scene(notification).is_some() {
+                let mtm = MainThreadMarker::new().unwrap();
+                app_state::handle_nonuser_event(mtm, EventWrapper::StaticEvent(Event::Resumed))
+            }
+        }
+
+        #[method(winitSceneWillDeactivate:)]
+        fn scene_will_deactivate(&self, notification: &NSObject) {
+            if scene::window_scene(notification).is_some() {
+                let mtm = MainThreadMarker::new().unwrap();
+                app_state::handle_nonuser_event(mtm, EventWrapper::StaticEvent(Event::Suspended))
+            }
+        }
+
+        #[method(winitSceneWillEnterForeground:)]
+        fn scene_will_enter_foreground(&self, notification: &NSObject) {
+            if let Some(window_scene) = scene::window_scene(notification) {
+                send_occluded_event_for_all_windows(&scene::windows(&window_scene), false);
+            }
+        }
+
+        #[method(winitSceneDidEnterBackground:)]
+        fn scene_did_enter_background(&self, notification: &NSObject) {
+            if let Some(window_scene) = scene::window_scene(notification) {
+                send_occluded_event_for_all_windows(&scene::windows(&window_scene), true);
+            }
         }
 
         #[method(applicationDidBecomeActive:)]
@@ -540,12 +627,12 @@ declare_class!(
 
         #[method(applicationWillEnterForeground:)]
         fn will_enter_foreground(&self, application: &UIApplication) {
-            self.send_occluded_event_for_all_windows(application, false);
+            send_occluded_event_for_all_windows(&application.windows(), false);
         }
 
         #[method(applicationDidEnterBackground:)]
         fn did_enter_background(&self, application: &UIApplication) {
-            self.send_occluded_event_for_all_windows(application, true);
+            send_occluded_event_for_all_windows(&application.windows(), true);
         }
 
         #[method(applicationWillTerminate:)]
@@ -579,23 +666,36 @@ declare_class!(
 );
 
 impl WinitApplicationDelegate {
-    fn send_occluded_event_for_all_windows(&self, application: &UIApplication, occluded: bool) {
-        let mut events = Vec::new();
-        for window in application.windows().iter() {
-            if window.is_kind_of::<WinitUIWindow>() {
-                // SAFETY: We just checked that the window is a `winit` window
-                let window = unsafe {
-                    let ptr: *const UIWindow = window;
-                    let ptr: *const WinitUIWindow = ptr.cast();
-                    &*ptr
-                };
-                events.push(EventWrapper::StaticEvent(Event::WindowEvent {
-                    window_id: RootWindowId(window.id()),
-                    event: WindowEvent::Occluded(occluded),
-                }));
-            }
-        }
-        let mtm = MainThreadMarker::new().unwrap();
-        app_state::handle_nonuser_events(mtm, events);
+    // Runs the `pump`/`on-demand` entry as a fresh run-loop callback, mirroring SDL's
+    // `postFinishLaunch`.
+    fn schedule_pump_entry(&self) {
+        let _: () = unsafe {
+            msg_send![
+                self,
+                performSelector: sel!(winitRunPumpEntry:),
+                withObject: std::ptr::null::<NSObject>(),
+                afterDelay: 0.0f64,
+            ]
+        };
     }
+}
+
+fn send_occluded_event_for_all_windows(windows: &NSArray<UIWindow>, occluded: bool) {
+    let mut events = Vec::new();
+    for window in windows.iter() {
+        if window.is_kind_of::<WinitUIWindow>() {
+            // SAFETY: We just checked that the window is a `winit` window
+            let window = unsafe {
+                let ptr: *const UIWindow = window;
+                let ptr: *const WinitUIWindow = ptr.cast();
+                &*ptr
+            };
+            events.push(EventWrapper::StaticEvent(Event::WindowEvent {
+                window_id: RootWindowId(window.id()),
+                event: WindowEvent::Occluded(occluded),
+            }));
+        }
+    }
+    let mtm = MainThreadMarker::new().unwrap();
+    app_state::handle_nonuser_events(mtm, events);
 }
