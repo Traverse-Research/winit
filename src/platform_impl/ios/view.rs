@@ -69,13 +69,10 @@ declare_class!(
                 return;
             };
             let window_bounds = window.bounds();
-            let screen = window.screen();
-            let screen_space = screen.coordinateSpace();
-            let screen_frame = self.convertRect_toCoordinateSpace(window_bounds, &screen_space);
-            let scale_factor = screen.scale();
+            let scale_factor = window.screen().scale();
             let size = crate::dpi::LogicalSize {
-                width: screen_frame.size.width as f64,
-                height: screen_frame.size.height as f64,
+                width: window_bounds.size.width as f64,
+                height: window_bounds.size.height as f64,
             }
             .to_physical(scale_factor as f64);
 

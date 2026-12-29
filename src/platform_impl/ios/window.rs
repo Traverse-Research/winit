@@ -114,20 +114,20 @@ impl Inner {
         // size here made egui/renderers lay out at the wrong size and aspect (overlay clipped, 3D
         // stretched). Safe-area insets are a separate concern handled by UI element placement.
         let scale_factor = self.scale_factor();
-        let screen_frame = self.screen_frame();
+        let bounds = self.window.bounds();
         let size = LogicalSize {
-            width: screen_frame.size.width as f64,
-            height: screen_frame.size.height as f64,
+            width: bounds.size.width as f64,
+            height: bounds.size.height as f64,
         };
         size.to_physical(scale_factor)
     }
 
     pub fn outer_size(&self) -> PhysicalSize<u32> {
         let scale_factor = self.scale_factor();
-        let screen_frame = self.screen_frame();
+        let bounds = self.window.bounds();
         let size = LogicalSize {
-            width: screen_frame.size.width as f64,
-            height: screen_frame.size.height as f64,
+            width: bounds.size.width as f64,
+            height: bounds.size.height as f64,
         };
         size.to_physical(scale_factor)
     }
