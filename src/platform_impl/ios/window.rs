@@ -250,9 +250,6 @@ impl Inner {
             self.window.setScreen(&uiscreen);
         }
 
-        let bounds = uiscreen.bounds();
-        self.window.setFrame(bounds);
-
         // For external displays, we must disable overscan compensation or
         // the displayed image will have giant black bars surrounding it on
         // each side
