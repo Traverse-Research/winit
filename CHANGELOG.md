@@ -11,6 +11,8 @@ Unreleased` header.
 
 # Unreleased
 
+- On macOS, using the private API `CGSSetWindowBackgroundBlurRadius` for `Window::set_blur` is now disabled by default. It can be re-enabled using the Cargo feature `private-apple-apis`.
+
 # 0.29.15
 
 - On X11, fix crash due to xsettings query on systems with incomplete xsettings.

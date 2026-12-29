@@ -62,6 +62,7 @@ mod app_state;
 mod event_loop;
 mod ffi;
 mod monitor;
+mod scene;
 mod uikit;
 mod view;
 mod window;
@@ -70,7 +71,8 @@ use std::fmt;
 
 pub(crate) use self::{
     event_loop::{
-        EventLoop, EventLoopProxy, EventLoopWindowTarget, PlatformSpecificEventLoopAttributes,
+        ios_application_main, EventLoop, EventLoopProxy, EventLoopWindowTarget,
+        PlatformSpecificEventLoopAttributes,
     },
     monitor::{MonitorHandle, VideoMode},
     window::{PlatformSpecificWindowBuilderAttributes, Window, WindowId},

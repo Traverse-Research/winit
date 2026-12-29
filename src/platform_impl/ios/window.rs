@@ -109,21 +109,25 @@ impl Inner {
     }
 
     pub fn inner_size(&self) -> PhysicalSize<u32> {
+        // Return the full screen bounds (like `outer_size`), NOT the safe area. The Metal
+        // swapchain sizes its drawable to the full view bounds, so reporting the smaller safe-area
+        // size here made egui/renderers lay out at the wrong size and aspect (overlay clipped, 3D
+        // stretched). Safe-area insets are a separate concern handled by UI element placement.
         let scale_factor = self.scale_factor();
-        let safe_area = self.safe_area_screen_space();
+        let bounds = self.window.bounds();
         let size = LogicalSize {
-            width: safe_area.size.width as f64,
-            height: safe_area.size.height as f64,
+            width: bounds.size.width as f64,
+            height: bounds.size.height as f64,
         };
         size.to_physical(scale_factor)
     }
 
     pub fn outer_size(&self) -> PhysicalSize<u32> {
         let scale_factor = self.scale_factor();
-        let screen_frame = self.screen_frame();
+        let bounds = self.window.bounds();
         let size = LogicalSize {
-            width: screen_frame.size.width as f64,
-            height: screen_frame.size.height as f64,
+            width: bounds.size.width as f64,
+            height: bounds.size.height as f64,
         };
         size.to_physical(scale_factor)
     }
@@ -245,9 +249,6 @@ impl Inner {
         if uiscreen != current {
             self.window.setScreen(&uiscreen);
         }
-
-        let bounds = uiscreen.bounds();
-        self.window.setFrame(bounds);
 
         // For external displays, we must disable overscan compensation or
         // the displayed image will have giant black bars surrounding it on

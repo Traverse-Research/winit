@@ -39,6 +39,7 @@ Winit provides the following features, which can be enabled in your `Cargo.toml`
 * `x11` (enabled by default): On Unix platform, compiles with the X11 backend
 * `wayland` (enabled by default): On Unix platform, compiles with the Wayland backend
 * `mint`: Enables mint (math interoperability standard types) conversions.
+* `private-apple-apis`: Enables private APIs whose usage might cause rejections from the App Store. Currently enables the use of `CGSSetWindowBackgroundBlurRadius` for `Window::set_blur` on macOS.
 
 ## MSRV Policy
 
