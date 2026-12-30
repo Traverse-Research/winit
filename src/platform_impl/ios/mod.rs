@@ -47,7 +47,7 @@
 //! This is how those event are represented in winit:
 //!
 //!  - applicationDidBecomeActive is Resumed
-//!  - applicationWillResignActive is Suspended
+//!  - applicationDidEnterBackground is Suspended, followed by Occluded(true)
 //!  - applicationWillTerminate is LoopExiting
 //!
 //! Keep in mind that after LoopExiting event is received every attempt to draw with

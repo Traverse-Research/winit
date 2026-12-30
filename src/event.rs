@@ -119,12 +119,16 @@ pub enum Event<T: 'static> {
     ///
     /// ## iOS
     ///
-    /// On iOS, the `Suspended` event is currently emitted in response to an
-    /// [`applicationWillResignActive`] callback which means that the application is
-    /// about to transition from the active to inactive state (according to the
-    /// [iOS application lifecycle]).
+    /// On iOS, the `Suspended` event is emitted in response to an [`applicationDidEnterBackground`]
+    /// callback (or [`UISceneDidEnterBackgroundNotification`] when the app uses scenes), right
+    /// before [`WindowEvent::Occluded(true)`]. The application is no longer visible and is not
+    /// allowed to submit GPU work, so render surfaces should be dropped. An app that only becomes
+    /// inactive (Control Centre, Notification Centre, the iPadOS menu bar, a system alert) stays
+    /// visible and does not receive `Suspended`.
     ///
-    /// [`applicationWillResignActive`]: https://developer.apple.com/documentation/uikit/uiapplicationdelegate/1622950-applicationwillresignactive
+    /// [`applicationDidEnterBackground`]: https://developer.apple.com/documentation/uikit/uiapplicationdelegate/1622997-applicationdidenterbackground
+    /// [`UISceneDidEnterBackgroundNotification`]: https://developer.apple.com/documentation/uikit/uiscene/didenterbackgroundnotification
+    /// [`WindowEvent::Occluded(true)`]: WindowEvent::Occluded
     /// [iOS application lifecycle]: https://developer.apple.com/documentation/uikit/app_and_environment/managing_your_app_s_life_cycle
     ///
     /// ## Web
@@ -187,8 +191,10 @@ pub enum Event<T: 'static> {
     /// ## iOS
     ///
     /// On iOS, the `Resumed` event is emitted in response to an [`applicationDidBecomeActive`]
-    /// callback which means the application is "active" (according to the
-    /// [iOS application lifecycle]).
+    /// callback (or `UISceneDidActivateNotification` when the app uses scenes) which means the
+    /// application is "active" (according to the [iOS application lifecycle]). This includes
+    /// becoming active again after only being inactive, so a `Resumed` event may arrive without a
+    /// preceding [`Suspended`].
     ///
     /// [`applicationDidBecomeActive`]: https://developer.apple.com/documentation/uikit/uiapplicationdelegate/1622956-applicationdidbecomeactive
     /// [iOS application lifecycle]: https://developer.apple.com/documentation/uikit/app_and_environment/managing_your_app_s_life_cycle
