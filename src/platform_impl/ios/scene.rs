@@ -22,7 +22,6 @@ extern "C" {
     static UISceneWillConnectNotification: &'static NSString;
     static UISceneDidDisconnectNotification: &'static NSString;
     static UISceneDidActivateNotification: &'static NSString;
-    static UISceneWillDeactivateNotification: &'static NSString;
     static UISceneWillEnterForegroundNotification: &'static NSString;
     static UISceneDidEnterBackgroundNotification: &'static NSString;
 }
@@ -43,7 +42,7 @@ pub(crate) fn uses_scenes() -> bool {
 }
 
 pub(crate) fn observe_notifications(observer: &NSObject) {
-    let observations: [(&NSString, Sel); 6] = unsafe {
+    let observations: [(&NSString, Sel); 5] = unsafe {
         [
             (UISceneWillConnectNotification, sel!(winitSceneWillConnect:)),
             (
@@ -51,10 +50,6 @@ pub(crate) fn observe_notifications(observer: &NSObject) {
                 sel!(winitSceneDidDisconnect:),
             ),
             (UISceneDidActivateNotification, sel!(winitSceneDidActivate:)),
-            (
-                UISceneWillDeactivateNotification,
-                sel!(winitSceneWillDeactivate:),
-            ),
             (
                 UISceneWillEnterForegroundNotification,
                 sel!(winitSceneWillEnterForeground:),

@@ -588,14 +588,6 @@ declare_class!(
             }
         }
 
-        #[method(winitSceneWillDeactivate:)]
-        fn scene_will_deactivate(&self, notification: &NSObject) {
-            if scene::window_scene(notification).is_some() {
-                let mtm = MainThreadMarker::new().unwrap();
-                app_state::handle_nonuser_event(mtm, EventWrapper::StaticEvent(Event::Suspended))
-            }
-        }
-
         #[method(winitSceneWillEnterForeground:)]
         fn scene_will_enter_foreground(&self, notification: &NSObject) {
             if let Some(window_scene) = scene::window_scene(notification) {
@@ -606,6 +598,8 @@ declare_class!(
         #[method(winitSceneDidEnterBackground:)]
         fn scene_did_enter_background(&self, notification: &NSObject) {
             if let Some(window_scene) = scene::window_scene(notification) {
+                let mtm = MainThreadMarker::new().unwrap();
+                app_state::handle_nonuser_event(mtm, EventWrapper::StaticEvent(Event::Suspended));
                 send_occluded_event_for_all_windows(&scene::windows(&window_scene), true);
             }
         }
@@ -616,12 +610,6 @@ declare_class!(
             app_state::handle_nonuser_event(mtm, EventWrapper::StaticEvent(Event::Resumed))
         }
 
-        #[method(applicationWillResignActive:)]
-        fn will_resign_active(&self, _application: &UIApplication) {
-            let mtm = MainThreadMarker::new().unwrap();
-            app_state::handle_nonuser_event(mtm, EventWrapper::StaticEvent(Event::Suspended))
-        }
-
         #[method(applicationWillEnterForeground:)]
         fn will_enter_foreground(&self, application: &UIApplication) {
             send_occluded_event_for_all_windows(&application.windows(), false);
@@ -629,6 +617,8 @@ declare_class!(
 
         #[method(applicationDidEnterBackground:)]
         fn did_enter_background(&self, application: &UIApplication) {
+            let mtm = MainThreadMarker::new().unwrap();
+            app_state::handle_nonuser_event(mtm, EventWrapper::StaticEvent(Event::Suspended));
             send_occluded_event_for_all_windows(&application.windows(), true);
         }
 
